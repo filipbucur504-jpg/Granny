@@ -1,0 +1,1156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Granny - Horror Game</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{overflow:hidden;background:#000;font-family:'Segoe UI',Arial,sans-serif;cursor:default}
+canvas{display:block}
+#blocker{
+  position:fixed;top:0;left:0;width:100%;height:100%;
+  background:rgba(0,0,0,0.85);display:flex;
+  align-items:center;justify-content:center;z-index:100;
+  flex-direction:column;user-select:none
+}
+#blocker h1{
+  font-size:clamp(3rem,8vw,6rem);color:#c0392b;
+  text-shadow:0 0 40px rgba(192,57,43,0.4);
+  margin-bottom:8px;letter-spacing:4px
+}
+#blocker .sub{color:#666;font-size:1.1rem;margin-bottom:24px}
+#blocker .info{color:#999;font-size:0.95rem;margin-bottom:40px;text-align:center}
+#blocker .btn{
+  padding:14px 48px;border:2px solid #c0392b;border-radius:6px;
+  background:transparent;color:#c0392b;font-size:1rem;
+  font-weight:600;cursor:pointer;transition:all .3s;
+  text-transform:uppercase;letter-spacing:2px;margin:6px
+}
+#blocker .btn:hover{background:#c0392b;color:#fff}
+#hud{
+  position:fixed;top:0;left:0;width:100%;height:100%;
+  pointer-events:none;z-index:10;display:none
+}
+#hud .lives{
+  position:absolute;top:20px;left:20px;color:#e74c3c;font-size:1.5rem;
+  text-shadow:0 2px 8px rgba(0,0,0,0.8)
+}
+#hud .held{
+  position:absolute;bottom:40px;left:50%;transform:translateX(-50%);
+  color:#ccc;font-size:0.95rem;background:rgba(0,0,0,0.6);
+  padding:8px 20px;border-radius:6px;border:1px solid #333;
+  text-shadow:0 2px 4px rgba(0,0,0,0.8)
+}
+#hud .msg{
+  position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+  color:#fff;font-size:1.4rem;text-align:center;
+  text-shadow:0 2px 12px rgba(0,0,0,0.9);font-weight:600;
+  transition:opacity .5s;opacity:0;max-width:80%
+}
+#hud .msg.show{opacity:1}
+#hud .crosshair{
+  position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+  width:20px;height:20px
+}
+#hud .crosshair::before,#hud .crosshair::after{
+  content:'';position:absolute;background:#ffffff88
+}
+#hud .crosshair::before{width:2px;height:100%;left:50%;transform:translateX(-50%)}
+#hud .crosshair::after{width:100%;height:2px;top:50%;transform:translateY(-50%)}
+.screen-overlay{
+  position:fixed;top:0;left:0;width:100%;height:100%;
+  z-index:50;display:none;flex-direction:column;
+  align-items:center;justify-content:center;
+  background:rgba(0,0,0,0.9);pointer-events:auto
+}
+.screen-overlay.show{display:flex}
+.screen-overlay h1{font-size:4rem;margin-bottom:12px}
+.screen-overlay p{color:#aaa;font-size:1.1rem;margin-bottom:32px}
+.screen-overlay .btn{padding:14px 48px;border:2px solid #c0392b;border-radius:6px;
+  background:transparent;color:#c0392b;font-size:1rem;font-weight:600;
+  cursor:pointer;transition:all .3s;text-transform:uppercase;letter-spacing:2px;margin:6px}
+.screen-overlay .btn:hover{background:#c0392b;color:#fff}
+.terror{
+  position:fixed;top:0;left:0;width:100%;height:100%;
+  z-index:20;display:none;pointer-events:none;
+  background:radial-gradient(ellipse at center,rgba(255,0,0,0.15),transparent 70%)
+}
+.terror.show{display:block;animation:terrorPulse .15s infinite}
+@keyframes terrorPulse{0%,100%{opacity:.6}50%{opacity:1}}
+.heartbeat{
+  position:fixed;bottom:30px;right:30px;z-index:30;
+  color:#e74c3c;font-size:2rem;display:none;pointer-events:none;
+  animation:heartbeat .8s ease-in-out infinite
+}
+.heartbeat.show{display:block}
+@keyframes heartbeat{0%,100%{transform:scale(1)}50%{transform:scale(1.3)}}
+</style>
+</head>
+<body>
+
+<div id="blocker">
+  <h1>Granny</h1>
+  <div class="sub">المكرمشة</div>
+  <div class="info">
+    Navigate the dark house. Collect keys and tools.<br>
+    Avoid Granny and the spiders. Rescue the boy. Escape.
+  </div>
+  <div>
+    <button class="btn" id="playBtn">▶ PLAY</button>
+  </div>
+  <div style="margin-top:24px;color:#555;font-size:0.8rem">
+    WASD Move | Mouse Look | P Pick up | T Drop
+  </div>
+</div>
+
+<div id="winScreen" class="screen-overlay">
+  <h1 style="color:#27ae60">YOU ESCAPED!</h1>
+  <p>The boy is safe. You made it out of the house!</p>
+  <button class="btn" onclick="restartGame()">PLAY AGAIN</button>
+</div>
+
+<div id="loseScreen" class="screen-overlay">
+  <h1 style="color:#c0392b">GAME OVER</h1>
+  <p id="loseMsg">Granny caught you...</p>
+  <button class="btn" onclick="restartGame()">TRY AGAIN</button>
+</div>
+
+<div id="hud">
+  <div class="lives" id="livesDisplay">❤️❤️❤️❤️❤️❤️❤️❤️❤️❤️</div>
+  <div class="held" id="heldDisplay"></div>
+  <div class="msg" id="msgDisplay"></div>
+  <div class="crosshair"></div>
+</div>
+<div class="terror" id="terrorOverlay"></div>
+<div class="heartbeat" id="heartbeat">💓</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+
+const blocker = document.getElementById('blocker');
+const hud = document.getElementById('hud');
+const livesDisp = document.getElementById('livesDisplay');
+const heldDisp = document.getElementById('heldDisplay');
+const msgDisp = document.getElementById('msgDisplay');
+const terrorOv = document.getElementById('terrorOverlay');
+const heartbeat = document.getElementById('heartbeat');
+const winScreen = document.getElementById('winScreen');
+const loseScreen = document.getElementById('loseScreen');
+const loseMsg = document.getElementById('loseMsg');
+
+let scene, camera, renderer, clock;
+let world;
+let player = { pos: new THREE.Vector3(55, 8, 18), yaw: 0, pitch: 0 };
+let granny, grannyVel = new THREE.Vector3();
+let items = {}, doors = {}, spiders = [];
+let heldItem = null;
+let lives = 10;
+let msgTimeout = null;
+let msgTimer = 0;
+let terrorTimer = 0;
+let gameState = 'menu'; // menu | playing | won | lost
+let keys = { w: false, a: false, s: false, d: false };
+let isLocked = false;
+let grannyDir = 1;
+let grannyTimer = 0;
+let spiderTimers = [];
+let grannyCatchCooldown = 0;
+let levelObjects = [];
+let boy, drawer, prisonDoor;
+let drawerOpen = false, prisonOpen = false;
+let masterDoor;
+let doorStates = {};
+let pickCooldown = 0;
+let dropCooldown = 0;
+let flashlight;
+
+const ITEMS_CFG = {
+  key1: { label: 'Rusty Key', pos: [45.7, 11.25, 14.45], found: false, color: 0xcd7f32 },
+  key2: { label: 'Brass Key', pos: [44.7, 10.1, 25.45], found: false, color: 0xc5a55a },
+  key3: { label: 'Iron Key', pos: [57.0, 10.8, 19.63], found: false, color: 0x808080 },
+  key4: { label: 'Old Key', pos: [57.8, 7.16, 18.2], found: false, color: 0x8b7355 },
+  key5: { label: 'Cage Key', pos: [47.7, 6.65, 21.45], found: false, color: 0x654321 },
+  key6: { label: 'Master Key', pos: [50.7, 3.85, 23.45], found: false, color: 0xffd700 },
+  screw: { label: 'Screwdriver', pos: [54, 7.3, 23.0], found: false, color: 0x888888 },
+  hummer: { label: 'Hammer', pos: [54.8, 11.2, 18.7], found: false, color: 0x8B4513 },
+};
+
+const DOORS_CFG = {
+  door1: { pos: [53.7, 11.4, 25.7], label: 'Living Room Door', needs: 'screw', open: false },
+  door2: { pos: [46.85, 11.4, 20.2], label: 'Bedroom Door', needs: 'key3', open: false },
+  door3: { pos: [52, 11.4, 19.1], label: 'Upstairs Door', needs: 'key2', open: false },
+  door4: { pos: [57.6, 11.4, 14.8], label: 'Kitchen Door', needs: null, open: false },
+  door5: { pos: [48.45, 7.8, 20.2], label: 'TV Room Door', needs: 'key4', open: false },
+  door6: { pos: [53.0, 7.8, 23.3], label: 'Hidden Door', needs: 'key1', open: false },
+};
+
+const SPIDER_POS = [
+  [47, 6.6, 15], [48, 6.6, 15], [55, 6.6, 13],
+  [50, 6.6, 15], [45, 6.6, 15]
+];
+
+function init() {
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x050505);
+  scene.fog = new THREE.Fog(0x050505, 25, 45);
+
+  camera = new THREE.PerspectiveCamera(70, window.innerWidth/window.innerHeight, 0.1, 100);
+  camera.position.copy(player.pos);
+
+  renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.0;
+  document.body.prepend(renderer.domElement);
+
+  clock = new THREE.Clock();
+
+  buildWorld();
+  createGranny();
+  createSpiders();
+  createItems();
+  createDoors();
+  createSpecialObjects();
+  createLighting();
+  createFlashlight();
+  setupControls();
+  setupResize();
+
+  blocker.style.display = 'flex';
+  hud.style.display = 'none';
+  winScreen.classList.remove('show');
+  loseScreen.classList.remove('show');
+  animate();
+}
+
+function buildWorld() {
+  const wallMat = new THREE.MeshStandardMaterial({
+    color: 0x2a2a2a, roughness: 0.9, metalness: 0.1,
+  });
+  const floorMat = new THREE.MeshStandardMaterial({
+    color: 0x1a1410, roughness: 1, metalness: 0,
+  });
+
+  const W = 21, D = 14;
+  const cx = 50, cz = 20;
+  const wallH = 12;
+
+  // Floor
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(W, 0.3, D), floorMat);
+  floor.position.set(cx, -0.15, cz);
+  floor.receiveShadow = true;
+  scene.add(floor);
+
+  // Ceiling
+  const ceilMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 1 });
+  const ceil = new THREE.Mesh(new THREE.BoxGeometry(W, 0.2, D), ceilMat);
+  ceil.position.set(cx, wallH, cz);
+  scene.add(ceil);
+
+  // Outer walls
+  const walls = [
+    // North (z+)
+    { pos: [cx, wallH/2, cz + D/2], scale: [W, wallH, 0.3] },
+    // South (z-)
+    { pos: [cx, wallH/2, cz - D/2], scale: [W, wallH, 0.3] },
+    // East (x+)
+    { pos: [cx + W/2, wallH/2, cz], scale: [0.3, wallH, D] },
+    // West (x-)
+    { pos: [cx - W/2, wallH/2, cz], scale: [0.3, wallH, D] },
+  ];
+  for (const w of walls) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(...w.scale), wallMat);
+    m.position.set(...w.pos);
+    m.castShadow = true; m.receiveShadow = true;
+    scene.add(m);
+    levelObjects.push(m);
+  }
+
+  // Inner walls - create rooms
+  const innerWalls = [
+    // Horizontal divider 1 (z direction)
+    { pos: [cx, wallH/2, 22.5], scale: [0.3, wallH, 4] },
+    { pos: [cx - 3, wallH/2, 22.5], scale: [0.3, wallH, 4] },
+    // Horizontal divider 2
+    { pos: [cx, wallH/2, 17], scale: [0.3, wallH, 4] },
+    { pos: [cx + 4, wallH/2, 17], scale: [0.3, wallH, 4] },
+    // Vertical dividers
+    { pos: [52.5, wallH/2, cz], scale: [0.3, wallH, 4] },
+    { pos: [47.5, wallH/2, cz], scale: [0.3, wallH, 4] },
+    // Extra walls for rooms
+    { pos: [56, wallH/2, 18], scale: [0.3, wallH, 3] },
+    { pos: [44, wallH/2, 18], scale: [0.3, wallH, 3] },
+  ];
+  for (const w of innerWalls) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(...w.scale), wallMat);
+    m.position.set(...w.pos);
+    m.castShadow = true; m.receiveShadow = true;
+    scene.add(m);
+    levelObjects.push(m);
+  }
+
+  // Some wall-like pillars for atmosphere
+  const pillarMat = new THREE.MeshStandardMaterial({ color: 0x222222, roughness: 0.9 });
+  for (let i = 0; i < 6; i++) {
+    const p = new THREE.Mesh(new THREE.BoxGeometry(0.4, wallH, 0.4), pillarMat);
+    p.position.set(43 + Math.random() * 14, wallH/2, 14 + Math.random() * 12);
+    p.castShadow = true;
+    scene.add(p);
+    levelObjects.push(p);
+  }
+}
+
+function createLighting() {
+  // Ambient (very dim)
+  const ambient = new THREE.AmbientLight(0x111122, 0.15);
+  scene.add(ambient);
+
+  // Dim moonlight from above
+  const moon = new THREE.DirectionalLight(0x444488, 0.2);
+  moon.position.set(40, 30, 10);
+  moon.castShadow = true;
+  moon.shadow.mapSize.set(1024, 1024);
+  scene.add(moon);
+
+  // Dim point lights for atmosphere
+  const lightPositions = [
+    [48, 9, 22], [53, 9, 18], [45, 9, 16], [56, 9, 24]
+  ];
+  for (const lp of lightPositions) {
+    const l = new THREE.PointLight(0x442222, 0.15, 8);
+    l.position.set(...lp);
+    scene.add(l);
+  }
+}
+
+function createFlashlight() {
+  flashlight = new THREE.SpotLight(0xffeedd, 1.5, 30, Math.PI/6, 0.5, 1.5);
+  flashlight.position.copy(camera.position);
+  flashlight.target.position.set(0, 0, -10);
+  flashlight.target.updateMatrixWorld();
+  flashlight.castShadow = true;
+  flashlight.shadow.mapSize.set(512, 512);
+  scene.add(flashlight);
+  scene.add(flashlight.target);
+
+  // Dim ambient for flashlight falloff
+  const flashAmbient = new THREE.DirectionalLight(0x332211, 0.1);
+  flashAmbient.position.set(0, 1, 0);
+  scene.add(flashAmbient);
+}
+
+function createGranny() {
+  const group = new THREE.Group();
+  // Body
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0x442222, roughness: 0.8 });
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.5, 1.5, 8), bodyMat);
+  body.position.y = 0.75;
+  body.castShadow = true;
+  group.add(body);
+
+  const headMat = new THREE.MeshStandardMaterial({
+    color: 0xccaa88, roughness: 0.7,
+  });
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 8), headMat);
+  head.position.y = 1.7;
+  head.castShadow = true;
+  group.add(head);
+
+  // Eyes
+  const eyeMat = new THREE.MeshStandardMaterial({ color: 0xff0000, emissive: 0xff0000, emissiveIntensity: 0.3 });
+  const eye1 = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 6), eyeMat);
+  eye1.position.set(-0.12, 1.75, -0.28);
+  group.add(eye1);
+  const eye2 = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 6), eyeMat);
+  eye2.position.set(0.12, 1.75, -0.28);
+  group.add(eye2);
+
+  // Arms
+  const armMat = new THREE.MeshStandardMaterial({ color: 0x553333, roughness: 0.9 });
+  for (const side of [-1, 1]) {
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 0.8, 6), armMat);
+    arm.position.set(side * 0.5, 0.9, 0);
+    arm.rotation.z = side * 0.3;
+    arm.castShadow = true;
+    group.add(arm);
+  }
+
+  // Dress/skirt
+  const skirtMat = new THREE.MeshStandardMaterial({ color: 0x331111, roughness: 0.9 });
+  const skirt = new THREE.Mesh(new THREE.ConeGeometry(0.6, 0.6, 8), skirtMat);
+  skirt.position.y = 0.2;
+  group.add(skirt);
+
+  group.position.set(50, 5.7, 23);
+  group.scale.set(0.8, 0.8, 0.8);
+  scene.add(group);
+  granny = group;
+}
+
+function createSpiders() {
+  const spiderMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.6 });
+  for (const sp of SPIDER_POS) {
+    const group = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.15, 6, 6), spiderMat);
+    body.position.y = 0.1;
+    group.add(body);
+    for (let i = 0; i < 8; i++) {
+      const leg = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.015, 0.015, 0.2, 3),
+        new THREE.MeshStandardMaterial({ color: 0x222222 })
+      );
+      const angle = (i / 8) * Math.PI * 2;
+      leg.position.set(Math.cos(angle) * 0.12, 0, Math.sin(angle) * 0.12);
+      leg.rotation.z = Math.cos(angle) * 0.5;
+      leg.rotation.x = Math.sin(angle) * 0.3;
+      group.add(leg);
+    }
+    group.position.set(...sp);
+    group.scale.set(0.5, 0.5, 0.5);
+    scene.add(group);
+    spiders.push({ mesh: group, base: [...sp], timer: Math.random() * 100, speed: 0.3 + Math.random() * 0.4 });
+  }
+}
+
+function createItems() {
+  for (const [id, cfg] of Object.entries(ITEMS_CFG)) {
+    const isKey = id.startsWith('key');
+    let mesh;
+    if (isKey) {
+      const g = new THREE.Group();
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(0.12, 0.03, 6, 12),
+        new THREE.MeshStandardMaterial({ color: cfg.color, metalness: 0.6, roughness: 0.3 })
+      );
+      ring.rotation.x = Math.PI / 2;
+      g.add(ring);
+      const shaft = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.02, 0.02, 0.15, 6),
+        new THREE.MeshStandardMaterial({ color: cfg.color, metalness: 0.5, roughness: 0.4 })
+      );
+      shaft.position.set(0, -0.1, 0);
+      g.add(shaft);
+      mesh = g;
+    } else if (id === 'screw') {
+      const g = new THREE.Group();
+      const handle = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.04, 0.06, 0.12, 8),
+        new THREE.MeshStandardMaterial({ color: cfg.color, roughness: 0.5 })
+      );
+      g.add(handle);
+      const tip = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.015, 0.005, 0.1, 6),
+        new THREE.MeshStandardMaterial({ color: 0x666666, metalness: 0.7, roughness: 0.2 })
+      );
+      tip.position.y = -0.1;
+      g.add(tip);
+      mesh = g;
+    } else if (id === 'hummer') {
+      const g = new THREE.Group();
+      const handle = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.02, 0.03, 0.3, 6),
+        new THREE.MeshStandardMaterial({ color: 0x8B4513, roughness: 0.8 })
+      );
+      handle.rotation.x = Math.PI / 2;
+      handle.position.z = 0.05;
+      g.add(handle);
+      const head = new THREE.Mesh(
+        new THREE.BoxGeometry(0.08, 0.06, 0.1),
+        new THREE.MeshStandardMaterial({ color: 0x444444, metalness: 0.8, roughness: 0.2 })
+      );
+      head.position.set(0, 0, 0.15);
+      g.add(head);
+      mesh = g;
+    }
+
+    if (mesh) {
+      mesh.position.set(...cfg.pos);
+      mesh.scale.set(0.5, 0.5, 0.5);
+      mesh.castShadow = true;
+      mesh.userData = { itemId: id, cfg };
+      scene.add(mesh);
+      items[id] = mesh;
+    }
+  }
+}
+
+function createDoors() {
+  const doorMat = new THREE.MeshStandardMaterial({
+    color: 0x5c3a1e, roughness: 0.8, metalness: 0.1,
+  });
+  for (const [id, cfg] of Object.entries(DOORS_CFG)) {
+    const group = new THREE.Group();
+    const frame = new THREE.Mesh(
+      new THREE.BoxGeometry(0.8, 1.6, 0.1),
+      doorMat
+    );
+    frame.position.y = 0.8;
+    frame.castShadow = true;
+    frame.receiveShadow = true;
+    group.add(frame);
+
+    // Door panel details
+    const panelMat = new THREE.MeshStandardMaterial({
+      color: 0x4a2e14, roughness: 0.9,
+    });
+    const panel = new THREE.Mesh(
+      new THREE.BoxGeometry(0.6, 1.2, 0.02),
+      panelMat
+    );
+    panel.position.set(0, 0.8, 0.05);
+    panel.castShadow = true;
+    group.add(panel);
+
+    // Handle
+    const handleMat = new THREE.MeshStandardMaterial({
+      color: 0x888888, metalness: 0.6, roughness: 0.3,
+    });
+    const handle = new THREE.Mesh(
+      new THREE.SphereGeometry(0.04, 6, 6),
+      handleMat
+    );
+    handle.position.set(0.25, 0.7, 0.08);
+    group.add(handle);
+
+    group.position.set(...cfg.pos);
+    group.scale.set(1.2, 1, 1);
+    scene.add(group);
+    doors[id] = { mesh: group, cfg, hinge: group.position.clone() };
+    doorStates[id] = false;
+  }
+}
+
+function createSpecialObjects() {
+  // Drawer
+  const dMat = new THREE.MeshStandardMaterial({ color: 0x5c3a1e, roughness: 0.8 });
+  const drawerG = new THREE.Group();
+  const drawerBox = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.3, 0.6), dMat);
+  drawerBox.position.y = 0.15;
+  drawerG.add(drawerBox);
+  const drawerFront = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.2, 0.02),
+    new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.7 }));
+  drawerFront.position.set(0, 0.15, 0.31);
+  drawerG.add(drawerFront);
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.04, 6, 6),
+    new THREE.MeshStandardMaterial({ color: 0x888888, metalness: 0.6 }));
+  knob.position.set(0, 0.15, 0.34);
+  drawerG.add(knob);
+  drawerG.position.set(45.7, 11.0, 14.45);
+  drawerG.scale.set(1.5, 1.5, 1.5);
+  drawerG.castShadow = true;
+  scene.add(drawerG);
+  drawer = { mesh: drawerG, open: false };
+
+  // Prison cage
+  const prisonMat = new THREE.MeshStandardMaterial({
+    color: 0x444444, metalness: 0.5, roughness: 0.4,
+  });
+  const prisonG = new THREE.Group();
+  // Bars
+  for (let i = 0; i < 8; i++) {
+    const bar = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.02, 0.02, 1.5, 6),
+      prisonMat
+    );
+    const angle = (i / 8) * Math.PI * 2;
+    bar.position.set(Math.cos(angle) * 0.5, 0.75, Math.sin(angle) * 0.5);
+    bar.castShadow = true;
+    prisonG.add(bar);
+  }
+  // Horizontal rings
+  for (const h of [0.2, 0.75, 1.3]) {
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(0.5, 0.02, 6, 12),
+      prisonMat
+    );
+    ring.position.y = h;
+    ring.rotation.x = Math.PI / 2;
+    prisonG.add(ring);
+  }
+  // Floor
+  const pFloor = new THREE.Mesh(
+    new THREE.CircleGeometry(0.5, 12),
+    new THREE.MeshStandardMaterial({ color: 0x333333 })
+  );
+  pFloor.rotation.x = -Math.PI / 2;
+  pFloor.position.y = 0.01;
+  prisonG.add(pFloor);
+
+  prisonG.position.set(54.8, 4.7, 28.4);
+  prisonG.scale.set(1.2, 1.2, 1.2);
+  scene.add(prisonG);
+  prisonDoor = { mesh: prisonG, open: false };
+
+  // Another prison
+  const prisonG2 = prisonG.clone();
+  prisonG2.position.set(49.8, 4.7, 28.4);
+  scene.add(prisonG2);
+
+  // Boy
+  const boyMat = new THREE.MeshStandardMaterial({ color: 0xccaabb, roughness: 0.7 });
+  const boyG = new THREE.Group();
+  const bBody = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.15, 0.4, 6), boyMat);
+  bBody.position.y = 0.3;
+  boyG.add(bBody);
+  const bHead = new THREE.Mesh(new THREE.SphereGeometry(0.1, 6, 6),
+    new THREE.MeshStandardMaterial({ color: 0xffddbb, roughness: 0.6 }));
+  bHead.position.y = 0.65;
+  boyG.add(bHead);
+  const bHair = new THREE.Mesh(new THREE.SphereGeometry(0.08, 6, 6),
+    new THREE.MeshStandardMaterial({ color: 0x443322 }));
+  bHair.position.set(0, 0.72, -0.05);
+  boyG.add(bHair);
+
+  boyG.position.set(50.8, 3.7, 23.8);
+  boyG.scale.set(3, 3, 3);
+  boyG.castShadow = true;
+  scene.add(boyG);
+  boy = { mesh: boyG, rescued: false };
+
+  // Table
+  const tableMat = new THREE.MeshStandardMaterial({ color: 0x4a3520, roughness: 0.9 });
+  const tableG = new THREE.Group();
+  const tTop = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.04, 0.3), tableMat);
+  tTop.position.y = 0.4;
+  tableG.add(tTop);
+  for (const [dx, dz] of [[-0.15, -0.1], [0.15, -0.1], [-0.15, 0.1], [0.15, 0.1]]) {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.38, 4), tableMat);
+    leg.position.set(dx, 0.19, dz);
+    tableG.add(leg);
+  }
+  tableG.position.set(39.6, 10.1, 26);
+  tableG.scale.set(4, 4, 4);
+  scene.add(tableG);
+  levelObjects.push(tableG);
+
+  // Master door (exit)
+  const mdMat = new THREE.MeshStandardMaterial({
+    color: 0x6b4423, roughness: 0.8, metalness: 0.1,
+  });
+  const mdG = new THREE.Group();
+  const mdFrame = new THREE.Mesh(new THREE.BoxGeometry(1.2, 2, 0.15), mdMat);
+  mdFrame.position.y = 1;
+  mdFrame.castShadow = true;
+  mdG.add(mdFrame);
+  const mdPanel = new THREE.Mesh(new THREE.BoxGeometry(1.0, 1.6, 0.03),
+    new THREE.MeshStandardMaterial({ color: 0x5a3a1a, roughness: 0.9 }));
+  mdPanel.position.set(0, 1, 0.08);
+  mdG.add(mdPanel);
+  const mdHandle = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.015, 6, 8),
+    new THREE.MeshStandardMaterial({ color: 0xaaaa00, metalness: 0.8, roughness: 0.2 }));
+  mdHandle.position.set(0.4, 0.9, 0.1);
+  mdG.add(mdHandle);
+
+  mdG.position.set(50.25, 7.8, 27.0);
+  mdG.scale.set(1.2, 1, 1.2);
+  scene.add(mdG);
+  masterDoor = { mesh: mdG, open: false };
+}
+
+function getNearestItem() {
+  let nearest = null, nearDist = 3;
+  for (const [id, mesh] of Object.entries(items)) {
+    if (ITEMS_CFG[id].found) continue;
+    const dist = camera.position.distanceTo(mesh.position);
+    if (dist < nearDist) {
+      nearDist = dist;
+      nearest = id;
+    }
+  }
+  return nearest;
+}
+
+function getNearestDoor() {
+  let nearest = null, nearDist = 4;
+  for (const [id, d] of Object.entries(doors)) {
+    if (doorStates[id]) continue;
+    const dist = camera.position.distanceTo(d.mesh.position);
+    if (dist < nearDist) {
+      nearDist = dist;
+      nearest = id;
+    }
+  }
+  // Check master door
+  if (!masterDoor.open) {
+    const dist = camera.position.distanceTo(masterDoor.mesh.position);
+    if (dist < nearDist) {
+      nearDist = dist;
+      nearest = 'masterdoor';
+    }
+  }
+  return nearest;
+}
+
+function tryPickItem() {
+  const id = getNearestItem();
+  if (!id) return false;
+  if (heldItem) { showMessage('Drop current item first (T)'); return false; }
+
+  ITEMS_CFG[id].found = true;
+  heldItem = id;
+  scene.remove(items[id]);
+  showMessage(`Picked up: ${ITEMS_CFG[id].label}`);
+  updateHeldDisplay();
+  return true;
+}
+
+function tryDropItem() {
+  if (!heldItem) return;
+  const id = heldItem;
+  ITEMS_CFG[id].found = false;
+  const pos = camera.position.clone();
+  pos.add(new THREE.Vector3(0, -1, -2).applyQuaternion(camera.quaternion));
+  items[id].position.copy(pos);
+  scene.add(items[id]);
+  heldItem = null;
+  updateHeldDisplay();
+  showMessage(`Dropped: ${ITEMS_CFG[id].label}`);
+}
+
+function tryUseItem() {
+  if (!heldItem) {
+    showMessage('Nothing to use');
+    return;
+  }
+
+  const doorId = getNearestDoor();
+  if (!doorId) {
+    showMessage('No door nearby');
+    return;
+  }
+
+  if (doorId === 'masterdoor') {
+    if (heldItem === 'key6') {
+      masterDoor.open = true;
+      const pos = masterDoor.mesh.position.clone();
+      masterDoor.mesh.position.set(pos.x, pos.y, pos.z + 2);
+      masterDoor.mesh.rotation.y = Math.PI / 2;
+      heldItem = null;
+      updateHeldDisplay();
+      showMessage('Master door unlocked! ESCAPE!');
+      // Win condition: reach the exit
+    } else {
+      showMessage('You need the Master Key');
+    }
+    return;
+  }
+
+  const door = doors[doorId];
+  if (!door) return;
+  if (doorStates[doorId]) { showMessage('Already open'); return; }
+
+  if (door.cfg.needs === null) {
+    // Free to open
+    openDoor(doorId);
+  } else if (heldItem === door.cfg.needs) {
+    openDoor(doorId);
+    heldItem = null;
+    updateHeldDisplay();
+  } else {
+    showMessage(`Need: ${ITEMS_CFG[door.cfg.needs]?.label || 'unknown item'}`);
+  }
+}
+
+function openDoor(doorId) {
+  const door = doors[doorId];
+  if (!door || doorStates[doorId]) return;
+  doorStates[doorId] = true;
+  const pos = door.mesh.position.clone();
+  // Swing door open
+  door.mesh.position.set(pos.x + 1.2, pos.y, pos.z);
+  door.mesh.rotation.y = Math.PI / 2;
+  showMessage(`${door.cfg.label} opened!`);
+}
+
+function tryInteractDrawer() {
+  if (drawer.open) {
+    // Check if key1 is still in drawer (item at drawer pos)
+    const dist = camera.position.distanceTo(drawer.mesh.position);
+    if (dist < 2.5 && !ITEMS_CFG.key1.found) {
+      // Can pick key1 from drawer
+      const key1Mesh = items.key1;
+      if (key1Mesh) {
+        ITEMS_CFG.key1.found = true;
+        if (!heldItem) {
+          heldItem = 'key1';
+          scene.remove(key1Mesh);
+          showMessage('Found Rusty Key in the drawer!');
+          updateHeldDisplay();
+        } else {
+          showMessage('Drop current item first');
+        }
+      }
+    }
+    return;
+  }
+  if (heldItem === 'hummer') {
+    const dist = camera.position.distanceTo(drawer.mesh.position);
+    if (dist < 3) {
+      drawer.open = true;
+      drawer.mesh.position.set(45.7, 11.0, 15);
+      showMessage('Drawer smashed open! A key is inside.');
+      heldItem = null;
+      updateHeldDisplay();
+    } else {
+      showMessage('Too far from the drawer');
+    }
+  } else if (camera.position.distanceTo(drawer.mesh.position) < 3) {
+    showMessage('You need a heavy tool to open it');
+  }
+}
+
+function tryInteractPrison() {
+  if (prisonOpen) return;
+  if (heldItem === 'key5') {
+    const dist = camera.position.distanceTo(prisonDoor.mesh.position);
+    if (dist < 3) {
+      prisonOpen = true;
+      prisonDoor.mesh.position.set(prisonDoor.mesh.position.x, prisonDoor.mesh.position.y, 29.5);
+      boy.mesh.position.set(50, 6.65, 26.0);
+      boy.rescued = true;
+      showMessage('Boy rescued! Now find the Master Key!');
+      heldItem = null;
+      updateHeldDisplay();
+    }
+  } else if (camera.position.distanceTo(prisonDoor.mesh.position) < 3) {
+    showMessage('You need the Cage Key');
+  }
+}
+
+function checkWinLose() {
+  // Win: reach beyond the master door
+  if (masterDoor.open) {
+    const exitPos = new THREE.Vector3(50.25, 7.8, 30);
+    if (camera.position.distanceTo(exitPos) < 3) {
+      gameState = 'won';
+      winScreen.classList.add('show');
+      document.exitPointerLock();
+      isLocked = false;
+      return;
+    }
+  }
+
+  // Lose: caught by granny
+  if (granny) {
+    const dist = camera.position.distanceTo(granny.position);
+    if (dist < 2.5 && grannyCatchCooldown <= 0) {
+      gameOver('Granny caught you!');
+    }
+  }
+
+  // Lose: 0 lives
+  if (lives <= 0) {
+    gameOver('The spiders got you!');
+  }
+}
+
+function gameOver(msg) {
+  gameState = 'lost';
+  loseMsg.textContent = msg;
+  loseScreen.classList.add('show');
+  document.exitPointerLock();
+  isLocked = false;
+}
+
+function updateLivesDisplay() {
+  livesDisp.textContent = '❤️'.repeat(Math.max(0, lives));
+}
+
+function updateHeldDisplay() {
+  if (heldItem) {
+    heldDisp.textContent = `🔧 ${ITEMS_CFG[heldItem]?.label || heldItem}`;
+  } else {
+    heldDisp.textContent = '';
+  }
+}
+
+let msgTimeoutId = null;
+function showMessage(text, duration = 3000) {
+  msgDisp.textContent = text;
+  msgDisp.classList.add('show');
+  if (msgTimeoutId) clearTimeout(msgTimeoutId);
+  msgTimeoutId = setTimeout(() => {
+    msgDisp.classList.remove('show');
+  }, duration);
+}
+
+function setupControls() {
+  document.getElementById('playBtn').addEventListener('click', startGame);
+  document.addEventListener('keydown', (e) => {
+    const k = e.key.toLowerCase();
+    if (k === 'w') keys.w = true;
+    if (k === 'a') keys.a = true;
+    if (k === 's') keys.s = true;
+    if (k === 'd') keys.d = true;
+
+    if (e.key === 'Escape' && isLocked) {
+      document.exitPointerLock();
+      isLocked = false;
+    }
+
+    if (gameState !== 'playing') return;
+
+    if (k === 'p' && pickCooldown <= 0) {
+      pickCooldown = 0.3;
+      if (!heldItem) {
+        tryPickItem();
+      } else {
+        // If near a use target, use item
+        tryUseItem();
+      }
+    }
+    if (k === 't' && dropCooldown <= 0) {
+      dropCooldown = 0.3;
+      tryDropItem();
+    }
+    if (k === 'e' && pickCooldown <= 0) {
+      pickCooldown = 0.3;
+      tryInteractDrawer();
+      tryInteractPrison();
+    }
+  });
+  document.addEventListener('keyup', (e) => {
+    const k = e.key.toLowerCase();
+    if (k === 'w') keys.w = false;
+    if (k === 'a') keys.a = false;
+    if (k === 's') keys.s = false;
+    if (k === 'd') keys.d = false;
+  });
+
+  document.addEventListener('pointerlockchange', () => {
+    isLocked = document.pointerLockElement === renderer.domElement;
+    if (!isLocked && gameState === 'playing') {
+      // Don't auto-pause, just track
+    }
+  });
+
+  document.addEventListener('mousemove', (e) => {
+    if (!isLocked || gameState !== 'playing') return;
+    player.yaw -= e.movementX * 0.002;
+    player.pitch -= e.movementY * 0.002;
+    player.pitch = Math.max(-Math.PI/2.5, Math.min(Math.PI/2.5, player.pitch));
+  });
+}
+
+function startGame() {
+  blocker.style.display = 'none';
+  hud.style.display = 'block';
+  gameState = 'playing';
+  renderer.domElement.requestPointerLock();
+  showMessage('Find the tools and keys. Rescue the boy. Escape!', 4000);
+}
+
+function restartGame() {
+  // Reset everything
+  lives = 10;
+  heldItem = null;
+  gameState = 'menu';
+  drawerOpen = false;
+  prisonOpen = false;
+  grannyCatchCooldown = 0;
+  doorStates = {};
+  for (const id of Object.keys(DOORS_CFG)) doorStates[id] = false;
+  masterDoor.open = false;
+  drawer.open = false;
+  prisonOpen = false;
+  if (boy) { boy.rescued = false; boy.mesh.position.set(50.8, 3.7, 23.8); }
+  if (prisonDoor) prisonDoor.mesh.position.set(54.8, 4.7, 28.4);
+  if (drawer) drawer.mesh.position.set(45.7, 11.0, 14.45);
+  if (masterDoor) masterDoor.mesh.position.set(50.25, 7.8, 27.0);
+  if (masterDoor) masterDoor.mesh.rotation.y = 0;
+
+  winScreen.classList.remove('show');
+  loseScreen.classList.remove('show');
+
+  // Recreate items
+  for (const [id, cfg] of Object.entries(ITEMS_CFG)) {
+    cfg.found = false;
+    const mesh = items[id];
+    if (mesh) {
+      mesh.position.set(...cfg.pos);
+      scene.add(mesh);
+    }
+  }
+
+  // Reset doors
+  for (const [id, door] of Object.entries(doors)) {
+    door.mesh.position.copy(door.hinge);
+    door.mesh.rotation.y = 0;
+  }
+
+  // Reset spiders
+  for (const s of spiders) {
+    s.mesh.position.set(...s.base);
+  }
+
+  // Reset player
+  player.pos.set(55, 8, 18);
+  camera.position.copy(player.pos);
+  player.yaw = 0; player.pitch = 0;
+
+  updateLivesDisplay();
+  updateHeldDisplay();
+
+  blocker.style.display = 'flex';
+  hud.style.display = 'none';
+}
+
+function setupResize() {
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+}
+
+function movePlayer(dt) {
+  if (gameState !== 'playing') return;
+  const speed = 4.0;
+  const forward = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
+  const right = new THREE.Vector3(forward.z, 0, -forward.x);
+
+  const move = new THREE.Vector3();
+  if (keys.w) move.add(forward);
+  if (keys.s) move.sub(forward);
+  if (keys.a) move.sub(right);
+  if (keys.d) move.add(right);
+  if (move.length() > 0) {
+    move.normalize();
+    move.multiplyScalar(speed * dt);
+    camera.position.add(move);
+    player.pos.copy(camera.position);
+  }
+
+  // Camera rotation
+  const euler = new THREE.Euler(player.pitch, player.yaw, 0, 'YXZ');
+  camera.quaternion.setFromEuler(euler);
+
+  // Update flashlight
+  const flashOffset = new THREE.Vector3(0, -0.3, 0);
+  flashlight.position.copy(camera.position).add(flashOffset);
+  const fwd = new THREE.Vector3(0, 0, -10);
+  fwd.applyQuaternion(camera.quaternion);
+  flashlight.target.position.copy(camera.position).add(fwd);
+  flashlight.target.updateMatrixWorld();
+
+  // Simple collision with walls
+  // Push player out of wall bounds
+  const cx = 50, cz = 20, hw = 10.2, hd = 6.7;
+  if (camera.position.x > cx + hw) camera.position.x = cx + hw;
+  if (camera.position.x < cx - hw) camera.position.x = cx - hw;
+  if (camera.position.z > cz + hd) camera.position.z = cz + hd;
+  if (camera.position.z < cz - hd) camera.position.z = cz - hd;
+}
+
+function updateGranny(dt) {
+  if (!granny || gameState !== 'playing') return;
+
+  const toPlayer = new THREE.Vector3().copy(camera.position).sub(granny.position);
+  const dist = toPlayer.length();
+
+  grannyCatchCooldown -= dt;
+
+  if (dist < 6) {
+    // Chase player
+    toPlayer.normalize();
+    const speed = dist < 3 ? 2.5 : 1.5;
+    granny.position.add(toPlayer.multiplyScalar(speed * dt));
+    granny.position.y = 5.7;
+    granny.lookAt(camera.position.x, granny.position.y, camera.position.z);
+
+    // Close enough to catch
+    if (dist < 2.5 && grannyCatchCooldown <= 0) {
+      gameOver('Granny caught you!');
+    }
+  } else {
+    // Patrol
+    grannyTimer += dt;
+    const radius = 4;
+    const speed = 0.5;
+    const angle = grannyTimer * speed;
+    const baseX = 50, baseZ = 23;
+    granny.position.x = baseX + Math.sin(angle) * radius;
+    granny.position.z = baseZ + Math.cos(angle) * radius;
+    granny.position.y = 5.7;
+    // Face direction of movement
+    const lookX = baseX + Math.sin((angle + 0.1)) * radius;
+    const lookZ = baseZ + Math.cos((angle + 0.1)) * radius;
+    granny.lookAt(lookX, granny.position.y, lookZ);
+  }
+}
+
+function updateSpiders(dt) {
+  for (let i = 0; i < spiders.length; i++) {
+    const s = spiders[i];
+    s.timer += dt * s.speed;
+    const r = 1.5;
+    s.mesh.position.x = s.base[0] + Math.sin(s.timer) * r;
+    s.mesh.position.z = s.base[2] + Math.cos(s.timer * 1.3) * r;
+    s.mesh.position.y = s.base[1];
+    s.mesh.rotation.y = s.timer;
+
+    // Check collision with player
+    const dist = camera.position.distanceTo(s.mesh.position);
+    if (dist < 1.2 && gameState === 'playing') {
+      lives--;
+      updateLivesDisplay();
+      terrorOv.classList.add('show');
+      heartbeat.classList.add('show');
+      showMessage('Spiders! They smell your fear!', 2000);
+
+      setTimeout(() => {
+        terrorOv.classList.remove('show');
+        heartbeat.classList.remove('show');
+      }, 2000);
+
+      if (lives <= 0) {
+        gameOver('The spiders got you!');
+        return;
+      }
+    }
+  }
+}
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+
+  if (gameState === 'playing') {
+    movePlayer(dt);
+    updateGranny(dt);
+    updateSpiders(dt);
+    checkWinLose();
+
+    // Item floating animation
+    for (const [id, mesh] of Object.entries(items)) {
+      if (ITEMS_CFG[id].found) continue;
+      if (mesh.parent) {
+        mesh.rotation.y += dt * 1.5;
+        mesh.position.y += Math.sin(Date.now() * 0.003 + id.length) * 0.001;
+      }
+    }
+
+    pickCooldown -= dt;
+    dropCooldown -= dt;
+  }
+
+  renderer.render(scene, camera);
+}
+
+init();
+window.restartGame = restartGame;
+</script>
+</body>
+</html>
